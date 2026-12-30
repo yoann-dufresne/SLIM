@@ -52,12 +52,15 @@ exports.upload = function (app) {
 	// Uploading files service
 	app.post('/upload', function(req, res) {
 		// create an incoming form object
-		var form = new formidable.IncomingForm();
-
-		// specify that we want to allow the user to upload multiple files in a single request
-		form.multiples = true;
-		// specify th emaximum upload allowed
-		form.maxFileSize = 10 * 1024 * 1024 * 1024;
+		var form = new formidable.IncomingForm({
+			// specify the maximum upload allowed, per file and for the whole request
+			maxFileSize: 10 * 1024 * 1024 * 1024,
+			maxTotalFileSize: 10 * 1024 * 1024 * 1024,
+			// no limit on the number of files, empty files are accepted
+			maxFiles: Infinity,
+			allowEmptyFiles: true,
+			minFileSize: 0
+		});
 
 		// set upload directory corresponding to the token send
 		var token = null;
@@ -84,8 +87,11 @@ exports.upload = function (app) {
 				return;
 
 			if (token == null)
-				fs.unlink(file.path, function(){})
+				fs.unlink(file.filepath, function(){})
 			else {
+				// formidable names: keep the same object shape for the processing functions
+				file = {name: file.originalFilename, path: file.filepath};
+
 				// Remove file if already exists
 				let filepath = '/app/data/' + token + '/' + file.name;
 				if (fs.existsSync(filepath))
@@ -135,7 +141,11 @@ exports.upload = function (app) {
 		});
 
 		// parse the incoming request containing the form data
-		form.parse(req);
+		// (a callback is required, otherwise a parsing error stops the server)
+		form.parse(req, (err) => {
+			if (err && !res.headersSent)
+				res.status(err.httpCode || 400).send('Upload error');
+		});
 	});
 };
 
