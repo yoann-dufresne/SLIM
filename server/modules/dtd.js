@@ -2,6 +2,8 @@ const exec = require('child_process').spawn;
 const fs = require('fs');
 const csv = require('csv-parser');
 
+const validation = require('../validation.js');
+
 
 exports.name = 'demultiplexer';
 exports.multicore = false;
@@ -24,7 +26,7 @@ exports.run = function (os, config, callback) {
 	if (config.params.params.trim_end == true)
 		options = options.concat(['-te']);
 
-	parse_inputs(os.token, config.params.inputs, (executions) => {
+	var parsing = () => parse_inputs(os.token, config.params.inputs, (executions) => {
 		// On errors
 		if (executions == null) {
 			callback(os, 'Incorrect CSV file');
@@ -78,6 +80,14 @@ exports.run = function (os, config, callback) {
 		}
 		run_demux();
 	});
+
+	validation.checkSampleFile(directory + config.params.inputs.tags, (error) => {
+		if (error) {
+			fs.appendFileSync(directory + config.log, error + '\n');
+			callback(os, error);
+		} else
+			parsing();
+	});
 };
 
 var compress_mistags = (libraries, token, callback) => {
@@ -90,9 +100,10 @@ var compress_mistags = (libraries, token, callback) => {
 	}
 
 	// Compress all the mistag files into one mistag archive
-	var options = ['--use-compress-program=pigz',
+	// The library names come from the CSV: after '--', tar never reads them as options
+	var options = ['--use-compress-program=pigz', '--force-local',
 					'-Pcf', directory + 'mistags.tar.gz',
-					'-C', directory].concat(files);
+					'-C', directory, '--'].concat(files);
 
 	var child = exec('tar', options);
 	child.on('close', () => {callback();});
@@ -104,7 +115,8 @@ var compress_mistags = (libraries, token, callback) => {
 
 var parse_inputs = (token, inputs, callback) => {
 	let directory = '/app/data/' + token + '/';
-	var pairs = {};
+	// No prototype: the keys are the library names
+	var pairs = Object.create(null);
 
 	var stream = csv({
 		separator: ',',

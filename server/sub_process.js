@@ -1,11 +1,13 @@
 const exec = require('child_process').spawn;
 const fs = require('fs');
+const validation = require('./validation.js');
 
 
 
 // ---- Software inits -----
 
-let modules = {};
+// No prototype: indexed by names received from the browser
+let modules = Object.create(null);
 
 fs.readdir('/app/modules/', (err, items) => {
 	// Errors
@@ -58,22 +60,28 @@ exports.expose_modules = (app) => {
 // Return a file text containing all the logs for a module
 exports.expose_logs = (app) => {
 	app.get('/logs', (req, res) => {
+		// The logs contain names chosen by the user: never read them as HTML
+		res.type('text/plain');
+
+		var token = req.query.token;
+		var soft_id = req.query.soft_id;
+
 		// If parameters are missing
-		if (req.query.token == undefined || req.query.soft_id == undefined) {
+		if (token == undefined || soft_id == undefined) {
 			res.send("No token or software id");
 			return ;
 		} 
 		// If the token is wrong
-		else if (!fs.existsSync('/app/data/' + req.query.token + '/')) {
+		else if (!validation.sessionExists(token)) {
 			res.send('Invalid token');
 			return ;
 		}
-		
-		// Shorter names
-		var token = req.query.token;
-		var soft_id = req.query.soft_id;
+		else if (typeof soft_id !== 'string' || !/^\d{1,6}$/.test(soft_id)) {
+			res.send('No software id');
+			return ;
+		}
 
-		var dir = '/app/data/' + token + '/';
+		var dir = validation.sessionDir(token);
 
 		// Load exec file
 		data = fs.readFile(dir + 'exec.log', (err, data) => {
@@ -116,6 +124,9 @@ exports.expose_logs = (app) => {
 // ----- Software executions -----
 
 
+exports.has_module = (name) => typeof name === 'string' && name in modules;
+
+
 exports.run = function (token, config, callback) {
 	var soft_name = config.name;
 
@@ -145,7 +156,7 @@ exports.compress_outputs = (token, jokers) => {
 			var files = [];
 			for (var filename_idx=0 ; filename_idx<items.length ; filename_idx++) {
 				var filename = items[filename_idx];
-				if (filename.startsWith(begin) && filename.endsWith(end)) {
+				if (validation.isSafeName(filename) && filename.startsWith(begin) && filename.endsWith(end)) {
 					if (! filename.includes('*'))
 						files.push(filename);
 				}
@@ -153,9 +164,10 @@ exports.compress_outputs = (token, jokers) => {
 
 			// Start the compression
 			if (files.length > 0) {
-				var options = ['--use-compress-program=pigz',
+				// After '--', tar reads the names as files, never as options
+				var options = ['--use-compress-program=pigz', '--force-local',
 					'-Pcf', '/app/data/' + token + '/' + joker + '.tar.gz',
-					'-C', '/app/data/' + token + '/'].concat(files);
+					'-C', '/app/data/' + token + '/', '--'].concat(files);
 				var child = exec('tar', options);
 				child.on('close', () => {});
 

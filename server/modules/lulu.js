@@ -1,5 +1,4 @@
 const exec = require('child_process').spawn;
-const Rexec = require('child_process').exec;
 const fs = require('fs');
 const tools = require('../toolbox.js');
 
@@ -111,7 +110,9 @@ var lulu_run = (os, config, callback) => {
 	// Execute the R script
 	console.log("Running Rscript lulu.R with the command line:");
 	console.log('Rscript ' + options.join(' '));
-	var child = Rexec('Rscript ' + options.join(' '));
+	// No shell: each value is one argument
+	var child = exec('Rscript', options.map(String));
+	child.on('error', (err) => console.log(err));
 
 	child.stdout.on('data', function(data) {
 		console.log('STDOUT:' + data);

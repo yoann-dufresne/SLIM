@@ -29,7 +29,13 @@ app.use('/css', express.static('www/css'));
 app.use('/imgs', express.static('www/imgs'));
 app.use('/modules', express.static('www/modules'));
 
-app.use('/data', express.static('/app/data'));
+// The user files are downloaded, never displayed as pages of the application
+app.use('/data', express.static('/app/data', {
+	setHeaders: (res) => {
+		res.setHeader('Content-Disposition', 'attachment');
+		res.setHeader('X-Content-Type-Options', 'nosniff');
+	}
+}));
 
 // app.use('/softwares', express.static("www/pipeline_modules.json"));
 const sub_process = require('./sub_process.js');

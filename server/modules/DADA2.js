@@ -1,6 +1,7 @@
-const Rexec = require('child_process').exec;
+const spawn = require('child_process').spawn;
 const fs = require('fs');
 const tools = require('../toolbox');
+const validation = require('../validation');
 
 exports.name = 'DADA2';
 exports.category = 'ASVs inference / OTUs clustering';
@@ -44,27 +45,38 @@ exports.run = function(os,config,callback){
   fwd = fwd.join('£');
   rev = rev.join('£');
 
-  var command = ['/app/lib/R_scripts/dada2.R',by_lib,tags,asvs_seq,asvs_table,token,proc,,stats,pool,fwd,rev];
+  var command = ['/app/lib/R_scripts/dada2.R',by_lib,tags,asvs_seq,asvs_table,token,proc,stats,pool,fwd,rev]
+    .map((value) => value === undefined ? '' : String(value));
   console.log('R command line:' + command.join(' '));
 
-  var child = Rexec('Rscript '+command.join(' '));
+  validation.checkSampleFile(tags, (error) => {
+    if (error) {
+      fs.appendFileSync(directory + config.log, error + '\n');
+      callback(os, error);
+      return;
+    }
 
-  child.stdout.on('data', function(data) {
-		console.log('STDOUT:' + data);
-		fs.appendFileSync(directory + config.log, data);
-	});
-	child.stderr.on('data', function(data) {
-		console.log('STDERR:' + data);
-		fs.appendFileSync(directory + config.log, data);
-	});
+    // No shell: each value is one argument
+    var child = spawn('Rscript', command);
+    child.on('error', (err) => console.log(err));
 
-  child.on('close', (code) => {
-		if (code != 0) {
-			console.log("Error code " + code + " during DADA2");
-			callback(os, code);
-		} else {
-			callback(os, null);
-		}
-	});
+    child.stdout.on('data', function(data) {
+      console.log('STDOUT:' + data);
+      fs.appendFileSync(directory + config.log, data);
+    });
+    child.stderr.on('data', function(data) {
+      console.log('STDERR:' + data);
+      fs.appendFileSync(directory + config.log, data);
+    });
+
+    child.on('close', (code) => {
+      if (code != 0) {
+        console.log("Error code " + code + " during DADA2");
+        callback(os, code);
+      } else {
+        callback(os, null);
+      }
+    });
+  });
 
 }

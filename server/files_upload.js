@@ -4,6 +4,7 @@ const path = require('path');
 const exec = require('child_process').spawn;
 
 const mailer = require('./mail_manager.js');
+const validation = require('./validation.js');
 
 exports.jokers = {};
 exports.deletions = {};
@@ -13,20 +14,23 @@ exports.exposeDir = function (app) {
 	app.get('/list', function(req, res) {
 		let token = req.query.token;
 
-		fs.readdir("/app/data/" + token, function(err, items) {
-			// If token incorrect
+		if (!validation.sessionExists(token)) {
+			res.status(403).send("bad token");
+			console.log('/list bad token');
+			return;
+		}
+
+		fs.readdir(validation.sessionDir(token), function(err, items) {
+			// If the directory disappeared
 			if (!items) {
 				res.status(403).send("bad token");
 				console.log('/list bad token');
 				return;
 			}
 
-			for (var idx=0 ; idx<items.length ; idx++) {
-				if (items[idx].endsWith('.log') || items[idx].endsWith('.conf')) {
-					items.splice(idx, 1);
-					idx--;
-				}
-			}
+			// Hide logs, configurations and temporary files
+			items = items.filter((item) =>
+				!item.endsWith('.log') && !item.endsWith('.conf') && !item.startsWith('.'));
 
 			let jok = exports.jokers[token] ? exports.jokers[token] : {};
 
@@ -43,7 +47,9 @@ exports.upload = function (app) {
 	app.get('/convertion', function(req, res) {
 		var token = req.query.token;
 
-		if (files_to_process[token])
+		if (!validation.isToken(token))
+			res.status(403).send('Invalid token');
+		else if (files_to_process[token])
 			res.send(JSON.stringify(files_to_process[token]));
 		else
 			res.send('[]');
@@ -65,12 +71,19 @@ exports.upload = function (app) {
 		// set upload directory corresponding to the token send
 		var token = null;
 		var onError = false;
+		var refused = [];
+		var refuse = (name) => {
+			console.log('/upload file refused: ' + JSON.stringify(name));
+			refused.push(name);
+		};
+
 		form.on('field', function(name, value) {
 			if (onError)
 				return;
 
 			if (name == 'token') {
-				if (fs.existsSync('/app/data/' + value)) {
+				// Only one session per request
+				if (validation.sessionExists(value) && (token == null || token == value)) {
 					token = value;
 					form.uploadDir = path.join(__dirname, '/data/' + value);
 				} else {
@@ -83,25 +96,29 @@ exports.upload = function (app) {
 		// every time a file has been uploaded successfully,
 		// convert and rename it to it's orignal name
 		form.on('file', function(field, file) {
-			if (onError)
+			// formidable names: keep the same object shape for the processing functions
+			file = {name: file.originalFilename, path: file.filepath};
+
+			if (onError || token == null) {
+				fs.unlink(file.path, function(){});
 				return;
-
-			if (token == null)
-				fs.unlink(file.filepath, function(){})
-			else {
-				// formidable names: keep the same object shape for the processing functions
-				file = {name: file.originalFilename, path: file.filepath};
-
-				// Remove file if already exists
-				let filepath = '/app/data/' + token + '/' + file.name;
-				if (fs.existsSync(filepath))
-					fs.unlinkSync(filepath);
-
-				if (file.name.endsWith('gz'))
-					decompress_archive(token, file);
-				else
-					proccess_file(token, file, form.uploadDir);
 			}
+
+			let is_gz = typeof file.name === 'string' && file.name.endsWith('gz');
+			// The name of the decompressed file must be acceptable too
+			let accepted = validation.isUploadName(file.name)
+				&& (!is_gz || file.name.endsWith('.tar.gz')
+					|| validation.isUploadName(validation.gunzippedName(file.name)))
+				// Remove file if already exists
+				&& remove_file(validation.sessionDir(token) + file.name);
+
+			if (!accepted) {
+				fs.unlink(file.path, function(){});
+				refuse(file.name);
+			} else if (is_gz)
+				decompress_archive(token, file, refuse);
+			else
+				proccess_file(token, file, validation.sessionDir(token));
 		});
 
 		// log any errors that occur
@@ -114,9 +131,16 @@ exports.upload = function (app) {
 			if (onError)
 				return;
 
+			if (token == null) {
+				res.status(403).send('Invalid token');
+				return;
+			}
+
 			var send_success = () => {
-				if (!files_to_process[token] || files_to_process[token].length > 0)
+				if (files_to_process[token] && files_to_process[token].length > 0)
 					setTimeout(send_success, 100);
+				else if (refused.length > 0)
+					res.status(400).type('text/plain').send('Refused files (name or type not allowed): ' + refused.join(', '));
 				else
 					res.send('success');
 			}
@@ -128,14 +152,7 @@ exports.upload = function (app) {
 
 			// Delete data after 2h if they are not used.
 			exports.deletions[token] = setTimeout(
-				() => {
-					require('child_process').exec('rm -rf /app/data/' + token, (err)=>{
-						if (err)
-							console.log(err);
-						else
-							console.log(token + ': files deleted');
-					});
-				},
+				() => {delete_session(token)},
 				1000 * 3600 * 2
 			);
 		});
@@ -150,20 +167,51 @@ exports.upload = function (app) {
 };
 
 
-var decompress_archive = (token, archive) => {
-	if (archive.name.endsWith('.tar.gz'))
-		decompress_tgz(token, archive);
-	else
-		decompress_gz(token, archive);
+var delete_session = (token) => {
+	fs.rm(validation.sessionDir(token), {recursive: true, force: true}, (err) => {
+		if (err)
+			console.log(err);
+		else
+			console.log(token + ': files deleted');
+	});
 };
 
-var decompress_gz = (token, archive) => {
+
+// Remove a file if it exists. Returns false if the path can't be used for a file.
+var remove_file = (filepath) => {
+	try {
+		if (fs.lstatSync(filepath).isDirectory())
+			return false;
+		fs.unlinkSync(filepath);
+	} catch (err) {
+		return err.code == 'ENOENT';
+	}
+	return true;
+};
+
+
+var decompress_archive = (token, archive, refuse) => {
+	if (archive.name.endsWith('.tar.gz'))
+		decompress_tgz(token, archive, refuse);
+	else
+		decompress_gz(token, archive, refuse);
+};
+
+var decompress_gz = (token, archive, refuse) => {
+	let dir = validation.sessionDir(token);
+	// gunzip does not overwrite an existing file
+	if (!remove_file(dir + validation.gunzippedName(archive.name))) {
+		fs.unlink(archive.path, ()=>{});
+		refuse(archive.name);
+		return;
+	}
+
 	if (!files_to_process[token])
 		files_to_process[token] = [];
 	files_to_process[token].push(archive.name);
 
-	fs.renameSync(archive.path, '/app/data/' + token + '/' + archive.name);
-	archive.path = '/app/data/' + token + '/' + archive.name;
+	fs.renameSync(archive.path, dir + archive.name);
+	archive.path = dir + archive.name;
 
 	let gunzip = exec('gunzip', [archive.path]);
 
@@ -178,79 +226,98 @@ var decompress_gz = (token, archive) => {
 	});
 };
 
-let decompress_tgz = function (token, archive) {
-	let dir = '/app/data/' + token + '/';
+let decompress_tgz = function (token, archive, refuse) {
+	let dir = validation.sessionDir(token);
 
 	if (!files_to_process[token])
 		files_to_process[token] = [];
 	files_to_process[token].push(archive.name);
 
-	let prefix = null;
-	let suffix = null;
-	let file_list = [];
+	// The files are first extracted apart, then moved if their name is acceptable
+	let tmp_dir = fs.mkdtempSync(dir + '.extract-');
+	let output = '';
 
-	exec('tar', ['-xvf', archive.path, '-C', dir])
-	.stdout.on('data', (data) => {
-		let names = data.toString('utf8').trim().split('\n');
+	let extraction = exec('python3', ['-I', '/app/lib/python_scripts/extract_archive.py', archive.path, tmp_dir]);
+	extraction.stdout.on('data', (data) => {
+		output += data;
+	});
+	extraction.stderr.on('data', (data) => {
+		console.log(`stderr: ${data}`);
+	});
+	extraction.on('close', (code) => {
+		if (code == 0)
+			add_extracted_files(token, tmp_dir, JSON.parse(output), refuse);
+		else
+			refuse(archive.name);
 
-		for (let name_idx=0 ; name_idx<names.length ; name_idx++) {
-			data = names[name_idx];
-			// Create file to process
-			let file = {
-				name: data,
-				path: dir + data
-			};
-			file_list.push(file);
-
-			// Determine maximal prefix
-			if (prefix == null)
-				prefix = file.name;
-			else {
-				// Get the first idx for different
-				let cmon_idx;
-				for (cmon_idx=0 ; cmon_idx<prefix.length ; cmon_idx++)
-					if (prefix[cmon_idx] != file.name[cmon_idx])
-						break;
-				prefix = prefix.substr(0, cmon_idx);
-			}
-
-			// Determine maximal suffix
-			if (suffix == null)
-				suffix = file.name;
-			else {
-				let delta_size = file.name.length - suffix.length;
-
-				// Get the first idx for different
-				let cmon_idx;
-				for (cmon_idx=suffix.length-1 ; cmon_idx>=0 ; cmon_idx--) {
-					if (suffix[cmon_idx] != file.name[cmon_idx + delta_size])
-						break;
-				}
-				suffix = suffix.substr(cmon_idx+1);
-			}
-		}
-	})
-	.on('close', () => {
-		fs.unlinkSync(archive.path);
-
-		// Create an archive joker
-		if (file_list.length > 1 && (prefix.length > 0 || suffix.length > 0)) {
-			let files = [];
-			for (let idx in file_list) {
-				let file = file_list[idx];
-				proccess_file(token, file, dir);
-				files.push(file.name);
-			}
-
-			if (!exports.jokers[token])
-				exports.jokers[token] = {};
-
-			file_list2 = file_list.map((file) => {return file.name;});
-			exports.jokers[token][prefix + '*' + suffix] = file_list2;
-		}
-
+		fs.rmSync(tmp_dir, {recursive: true, force: true});
+		fs.rmSync(archive.path, {force: true});
 		files_to_process[token].splice (files_to_process[token].indexOf(archive.name), 1);
 	});
+};
+
+var add_extracted_files = (token, tmp_dir, content, refuse) => {
+	let dir = validation.sessionDir(token);
+	let file_list = [];
+
+	// Links and special files
+	content.ignored.forEach(refuse);
+
+	for (let entry of content.files) {
+		// Hidden files (as the macOS metadata) are silently ignored
+		if (entry.name.startsWith('.'))
+			continue;
+
+		if (!validation.isUploadName(entry.name) || file_list.includes(entry.name)
+				|| !remove_file(dir + entry.name)) {
+			refuse(entry.name);
+			continue;
+		}
+
+		fs.renameSync(path.join(tmp_dir, entry.tmp), dir + entry.name);
+		file_list.push(entry.name);
+	}
+
+	// Determine maximal prefix and suffix
+	let prefix = null;
+	let suffix = null;
+	for (let name of file_list) {
+		if (prefix == null)
+			prefix = name;
+		else {
+			// Get the first idx for different
+			let cmon_idx;
+			for (cmon_idx=0 ; cmon_idx<prefix.length ; cmon_idx++)
+				if (prefix[cmon_idx] != name[cmon_idx])
+					break;
+			prefix = prefix.substr(0, cmon_idx);
+		}
+
+		if (suffix == null)
+			suffix = name;
+		else {
+			let delta_size = name.length - suffix.length;
+
+			// Get the first idx for different
+			let cmon_idx;
+			for (cmon_idx=suffix.length-1 ; cmon_idx>=0 ; cmon_idx--) {
+				if (suffix[cmon_idx] != name[cmon_idx + delta_size])
+					break;
+			}
+			suffix = suffix.substr(cmon_idx+1);
+		}
+	}
+
+	for (let name of file_list)
+		proccess_file(token, {name: name, path: dir + name}, dir);
+
+	// Create an archive joker
+	if (file_list.length > 1 && (prefix.length > 0 || suffix.length > 0)) {
+		if (!exports.jokers[token])
+			exports.jokers[token] = {};
+
+		exports.jokers[token][prefix + '*' + suffix] = file_list;
+	}
 };
 
 
@@ -287,12 +354,7 @@ exports.trigger_job_end = (token) => {
 
 	// Delete environment 24h15 after the process end
 	setTimeout (
-		() => {require('child_process').exec('rm -rf /app/data/' + token, (err)=>{
-			if (err)
-				console.log(err);
-			else
-				console.log(token + ': files deleted');
-		});},
+		() => {delete_session(token)},
 		1000 * 3600 * 24 + 15 * 60000
 	);
 };
