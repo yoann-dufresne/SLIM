@@ -45,6 +45,9 @@ let files_to_process = {};
 
 exports.upload = function (app) {
 	app.get('/convertion', function(req, res) {
+		// File names: never read them as HTML
+		res.type('text/plain');
+
 		var token = req.query.token;
 
 		if (!validation.isToken(token))
@@ -332,8 +335,12 @@ var proccess_file = (token, file, upload_dir) => {
 	.on('close', () => {
 		exec('mac2unix', [file.path, '-q'])
 		.on('close', () => {
-			// Rename
-			fs.renameSync(file.path, path.join(upload_dir, file.name));
+			// Rename (the file may have been replaced or deleted in the meantime)
+			try {
+				fs.renameSync(file.path, path.join(upload_dir, file.name));
+			} catch (err) {
+				console.log(err);
+			}
 
 			files_to_process[token].splice (files_to_process[token].indexOf(file.name), 1);
 		});
