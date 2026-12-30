@@ -249,6 +249,56 @@ test('no shell reads the file names or the parameters', async () => {
 });
 
 
+// Casper runs shell commands by itself
+test('casper does not receive the names chosen by the user', async () => {
+	let token = await newToken();
+	const inject = ";echo INJ''ECTED;";
+	await upload(token, {[`a${inject}.fastq`]: fastq(1), 'b.fastq': fastq(2)});
+	assert.strictEqual((await run(token, {0: module_('casper', {fwd: `a${inject}.fastq`, rev: 'b.fastq'},
+		{assembly: `c${inject}.fastq`}, {kmer: '17', quality: '19', mismatch: '0.5', min_length: '10'})})).status, 200);
+	await waitEnd(token);
+	let log = (await get(`/logs?token=${token}&soft_id=0`)).body;
+	assert.match(log, /casper/);
+	assert.doesNotMatch(log, /INJECTED|INJ''ECTED/);
+});
+
+
+// The file contains a function named 'get', that prints INJECTED
+const HOSTILE_CLASSIFIER = 'H4sIAAAAAAAAAwtyiTDiiuBiYGBgYmBhYmJgYgYyWZiABCMDCwMnkGZOTy0BCoHE/6JL6enpAanfQPwPiNmQpZITS8CGMjAIIAlzevp5uTqHuLpwQfX8AwB67zqygQAAAA==';
+
+test('a classifier can not replace the functions of the R scripts', async () => {
+	let token = await newToken();
+	await upload(token, {'c.RData': Buffer.from(HOSTILE_CLASSIFIER, 'base64'), 'a.fasta': '>a\nACGT\n', 't.tsv': 'OTU_ID\ts\na\t1\n'});
+	assert.strictEqual((await run(token, {
+		0: module_('assignment-fasta-IDTAXA', {fasta: 'a.fasta', classifier: 'c.RData'}, {assignIdTaxa: 'o.tsv'}, {threshold: '60'})
+	})).status, 200);
+	assert.strictEqual((await waitEnd(token)).global, 'aborted');
+	let log = (await get(`/logs?token=${token}&soft_id=0`)).body;
+	assert.match(log, /must contain a DECIPHER training set/);
+	assert.doesNotMatch(log, /INJECTED/);
+});
+
+
+test('names of a configuration are never sent as HTML', async () => {
+	let token = await newToken();
+	await run(token, {0: module_('fasta-filtering', {fasta: '<img src=x>.fasta'}, {filtered: 'a.fasta'})});
+	for (let path of ['/status', '/convertion', '/logs']) {
+		let res = await get(`${path}?token=${token}&soft_id=0`);
+		assert.match(res.type, /^text\/plain/, path);
+		assert.strictEqual(res.headers.get('x-content-type-options'), 'nosniff', path);
+	}
+});
+
+
+test('a failed clustering does not stop the server', async () => {
+	let token = await newToken();
+	await upload(token, {'a.fasta': '>a;size=3;\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n'});
+	await run(token, {0: module_('otu-vsearch', {list_0_0: 'a.fasta'},
+		{otus_table: 'o.tsv', centroids: 'c.fasta', reads: 'r.fasta'}, {similarity: 'abc'})});
+	assert.strictEqual((await waitEnd(token)).global, 'aborted');
+});
+
+
 test('a tag-to-sample file that leaves the session is refused', async () => {
 	let token = await newToken();
 	await upload(token, {'tags.csv': T2S.replaceAll('lib1,', '../../escaped,'), 'primers.fasta': PRIMERS_FASTA,

@@ -1,6 +1,9 @@
 // node --test tests/validation.test.js
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const validation = require('../server/validation.js');
 
@@ -68,4 +71,27 @@ test('a single email address is accepted', () => {
 		assert.ok(validation.isMail(mail), mail);
 	for (let mail of ['a@b.org, c@d.org', 'a@b.org\nBcc: c@d.org', {address: 'a@b.org'}, ['a@b.org']])
 		assert.ok(!validation.isMail(mail), JSON.stringify(mail));
+});
+
+
+test('the tools read a private copy of the tag-to-sample file', (t, done) => {
+	let dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-'));
+	let file = path.join(dir, 'tags.csv');
+	fs.writeFileSync(file, 'run,sample\nlib,a\n');
+
+	validation.copySampleFile(file, (error, copy, remove) => {
+		assert.strictEqual(error, null);
+		assert.strictEqual(path.basename(copy), 'tags.csv');
+		// Replaced by the user after the check
+		fs.writeFileSync(file, 'run,sample\n../lib,a\n');
+		assert.strictEqual(fs.readFileSync(copy, 'utf8'), 'run,sample\nlib,a\n');
+		remove();
+
+		validation.copySampleFile(file, (error, copy) => {
+			assert.match(error, /must not contain/);
+			assert.strictEqual(copy, undefined);
+			fs.rmSync(dir, {recursive: true});
+			done();
+		});
+	});
 });
