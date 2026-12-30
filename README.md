@@ -86,6 +86,12 @@ CTT
 ```
 
 
+**File names**
+
+Some names are refused at upload time (the other files of the same upload are kept): names starting with '.' or '-', names containing `* $ < > "`, names ending with `.log` or `.conf`, and names containing `_merger.rds`.
+The tag-to-sample file must not contain any '/' character.
+The files of a compressed archive (tar.gz) are all placed at the same level: its folders are ignored, and links are not extracted.
+
 # Analyse your data
 
 Usually, a typical workflow would include:
@@ -187,6 +193,15 @@ sudo bash start_slim_v0.6.2.sh
 
 The server is configured to use up to 8 CPU cores per job. The amount of available cores will determine the amount of job that can be executed in parallel (1-8 -> 1 job, 16 -> 2 jobs, etc.). To admin and access SLIM logs, please refer to the docker command line [documentation](https://docs.docker.com/engine/reference/commandline/docker/).
 
+
+# Tests
+
+The first command only needs Node.js. The second one runs against a started server (it creates sessions and runs small analyses on it, so don't use it on a production server).
+
+```bash
+node --test tests/validation.test.js
+SLIM_URL=http://127.0.0.1:8080 node --test tests/server.test.js
+```
 
 # Creating your own module
 
