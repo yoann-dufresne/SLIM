@@ -21,6 +21,12 @@ app.use(bodyParser.urlencoded({     // to support URL-encoded bodies
   extended: true
 }));
 
+// The browser must not guess a type: some answers contain names chosen by the user
+app.use((req, res, next) => {
+	res.setHeader('X-Content-Type-Options', 'nosniff');
+	next();
+});
+
 app.get('/', function (req, res) {
 	res.send(pipeline_GUI());
 });
@@ -33,7 +39,6 @@ app.use('/modules', express.static('www/modules'));
 app.use('/data', express.static('/app/data', {
 	setHeaders: (res) => {
 		res.setHeader('Content-Disposition', 'attachment');
-		res.setHeader('X-Content-Type-Options', 'nosniff');
 	}
 }));
 

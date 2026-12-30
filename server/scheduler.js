@@ -356,6 +356,9 @@ var run_job = (token, params, callback) => {
 
 exports.expose_status = function (app) {
 	app.get('/status', function (req, res) {
+		// The messages can contain names chosen by the user: never read them as HTML
+		res.type('text/plain');
+
 		messages = []
 		if (config_module.mailer.auth.user == "username") {
 			messages.push("No mail address configured for the server<br/>You will not receive updates by email for your job.");
