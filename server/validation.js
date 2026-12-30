@@ -1,7 +1,9 @@
 // Checks applied to everything that comes from the browser.
-// This module has no dependency, so that it can be tested alone.
+// This module only depends on Node.js, so that it can be tested alone.
 
 const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 const DATA_DIR = '/app/data/';
 
@@ -145,13 +147,36 @@ exports.isMail = (mail) => {
 
 // The tag-to-sample file: its 'run' and 'sample' values become parts of file names.
 // The tools don't all parse the CSV the same way, so the whole content is checked.
-exports.checkSampleFile = (filename, callback) => {
+// The user can replace the file during the execution: the checked content is copied out of
+// the session, under the same name (the tools use it), and only this copy must be read.
+// callback(error, copy, remove): 'remove' has to be called when the copy is no more needed.
+exports.copySampleFile = (filename, callback) => {
 	fs.readFile(filename, (err, content) => {
-		if (err)
+		if (err) {
 			callback('Impossible to read the tag-to-sample file');
-		else if (content.includes('/') || content.includes(0))
+			return;
+		}
+		if (content.includes('/') || content.includes(0)) {
 			callback("The tag-to-sample file must not contain the '/' character");
-		else
-			callback(null);
+			return;
+		}
+
+		let dir = null;
+		let remove = () => {
+			if (dir != null)
+				fs.rm(dir, {recursive: true, force: true}, ()=>{});
+		};
+		let copy;
+		try {
+			dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slim-'));
+			copy = path.join(dir, path.basename(filename));
+			fs.writeFileSync(copy, content);
+		} catch (error) {
+			console.log(error);
+			remove();
+			callback('Impossible to copy the tag-to-sample file');
+			return;
+		}
+		callback(null, copy, remove);
 	});
 };

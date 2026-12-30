@@ -10,7 +10,6 @@ exports.multicore = true;
 exports.run = function(os,config,callback){
   let token = os.token;
   let directory = '/app/data/' + token + '/';
-  let tags = directory + config.params.inputs.tags;
   let fwd = config.params.inputs.fwd;
   let rev = config.params.inputs.rev;
   let by_lib = config.params.params.by_lib;
@@ -45,16 +44,17 @@ exports.run = function(os,config,callback){
   fwd = fwd.join('£');
   rev = rev.join('£');
 
-  var command = ['/app/lib/R_scripts/dada2.R',by_lib,tags,asvs_seq,asvs_table,token,proc,stats,pool,fwd,rev]
-    .map((value) => value === undefined ? '' : String(value));
-  console.log('R command line:' + command.join(' '));
-
-  validation.checkSampleFile(tags, (error) => {
+  // tags: checked copy of the tag-to-sample file
+  validation.copySampleFile(directory + config.params.inputs.tags, (error, tags, remove_tags) => {
     if (error) {
       fs.appendFileSync(directory + config.log, error + '\n');
       callback(os, error);
       return;
     }
+
+    var command = ['/app/lib/R_scripts/dada2.R',by_lib,tags,asvs_seq,asvs_table,token,proc,stats,pool,fwd,rev]
+      .map((value) => value === undefined ? '' : String(value));
+    console.log('R command line:' + command.join(' '));
 
     // No shell: each value is one argument
     var child = spawn('Rscript', command);
@@ -70,6 +70,7 @@ exports.run = function(os,config,callback){
     });
 
     child.on('close', (code) => {
+      remove_tags();
       if (code != 0) {
         console.log("Error code " + code + " during DADA2");
         callback(os, code);

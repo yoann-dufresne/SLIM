@@ -10,10 +10,28 @@ exports.multicore = false;
 exports.category = 'Demultiplexing';
 
 exports.run = function (os, config, callback) {
+	var directory = '/app/data/' + os.token + '/';
+
+	validation.copySampleFile(directory + config.params.inputs.tags, (error, tags, remove_tags) => {
+		if (error) {
+			fs.appendFileSync(directory + config.log, error + '\n');
+			callback(os, error);
+			return;
+		}
+
+		demultiplex(os, config, tags, (os, msg) => {
+			remove_tags();
+			callback(os, msg);
+		});
+	});
+};
+
+// tags: checked copy of the tag-to-sample file
+var demultiplex = (os, config, tags, callback) => {
 	let token = os.token;
 
 	var directory = '/app/data/' + token + '/';
-	var options = ['-l', directory + config.params.inputs.tags,
+	var options = ['-l', tags,
 		'-p', directory + config.params.inputs.primers,
 		'-d', directory,
 		'-e', config.params.params.errors,
@@ -26,14 +44,14 @@ exports.run = function (os, config, callback) {
 	if (config.params.params.trim_end == true)
 		options = options.concat(['-te']);
 
-	var parsing = () => parse_inputs(os.token, config.params.inputs, (executions) => {
+	parse_inputs(os.token, tags, config.params.inputs, (executions) => {
 		// On errors
 		if (executions == null) {
 			callback(os, 'Incorrect CSV file');
 			return;
 		}
 
-		exe_left = Object.keys(executions);
+		let exe_left = Object.keys(executions);
 
 		var run_demux = () => {
 			var library = exe_left.pop();
@@ -80,14 +98,6 @@ exports.run = function (os, config, callback) {
 		}
 		run_demux();
 	});
-
-	validation.checkSampleFile(directory + config.params.inputs.tags, (error) => {
-		if (error) {
-			fs.appendFileSync(directory + config.log, error + '\n');
-			callback(os, error);
-		} else
-			parsing();
-	});
 };
 
 var compress_mistags = (libraries, token, callback) => {
@@ -113,8 +123,7 @@ var compress_mistags = (libraries, token, callback) => {
 	});
 }
 
-var parse_inputs = (token, inputs, callback) => {
-	let directory = '/app/data/' + token + '/';
+var parse_inputs = (token, tags, inputs, callback) => {
 	// No prototype: the keys are the library names
 	var pairs = Object.create(null);
 
@@ -126,7 +135,7 @@ var parse_inputs = (token, inputs, callback) => {
 
 	var onError = false;
 
-	fs.createReadStream(directory + inputs.tags)
+	fs.createReadStream(tags)
 	.pipe(stream).on('data', function (data) {
 		if (!pairs[data.run]) {
 			pairs[data.run] = {
