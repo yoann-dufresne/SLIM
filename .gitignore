@@ -49,3 +49,8 @@ lib/pandaseq/
 lib/papa/
 lib/swarm/
 lib/vsearch/
+
+# TLS key and certificate (see ssl/README.md)
+ssl/*.key
+ssl/*.crt
+ssl/*.pem
