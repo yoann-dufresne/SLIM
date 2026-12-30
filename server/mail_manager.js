@@ -30,7 +30,7 @@ let send_mail = (token, subject, text, files=[]) => {
 	}
 
 	let mailOptions = {
-		from: 'SLIM <' + config.mailer.__address + '>', // sender address
+		from: 'SLIM <' + (config.mailer.__address || config.mailer.auth.user) + '>', // sender address
 		to: mail, // list of receivers
 		subject: '[No reply] ' + subject, // Subject line
 		text: text

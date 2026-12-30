@@ -25,7 +25,7 @@ exports.urls = {};
 
 
 exports.start = function () {
-	si.cpu((data) => {
+	si.cpu().then((data) => {
 		NB_CORES = data.cores;
 		MAX_JOBS = Math.ceil(NB_CORES/CORES_BY_RUN);
 
@@ -228,7 +228,7 @@ exports.listen_commands = function (app) {
 				fs.unlinkSync(filename);
 
 			// Parse config
-			fs.renameSync(file.path, filename);
+			fs.renameSync(file.filepath, filename);
 			let txt = fs.readFileSync(filename, 'utf8');
 			let params = {};
 			try {
@@ -244,7 +244,12 @@ exports.listen_commands = function (app) {
 				res.status(code).send(msg ? msg : "");
 			});
 		});
-		form.parse(req);
+		form.parse(req, function (err) {
+			if (err) {
+				console.log('An error has occured: \n' + err);
+				res.status(400).send('Invalid form data');
+			}
+		});
 	});
 }
 
