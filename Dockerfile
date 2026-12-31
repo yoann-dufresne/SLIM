@@ -1,23 +1,14 @@
 # ----- Basic docker constructions -----
 
-FROM ubuntu:20.04
+# Ubuntu 20.04 with R 4.0.5, pinned by digest (see install_r_packages.R)
+FROM rocker/r-ver:4.0.5@sha256:fef68eaf0e829d464697948343ac440bbc189a0592b451eb99cddb46a8c8a7e3
 
 # Set the working directory to /app
 RUN mkdir /app
 WORKDIR /app
-COPY jranke.asc /app
-
-# Add the CRAN repos sources for install latest version of R
-RUN apt-get update && apt-get install -y dirmngr gnupg apt-transport-https ca-certificates software-properties-common
-RUN apt-key adv --keyserver keyserver.ubuntu.com --recv-keys E298A3A825C0D65DFD57CBB651716619E084DAB9
-RUN add-apt-repository 'deb https://cloud.r-project.org/bin/linux/ubuntu focal-cran40/'
-#RUN sh -c 'echo "deb https://cloud.r-project.org/bin/linux/ubuntu bionic-cran35/" >> /etc/apt/sources.list'
-#RUN apt-key add /app/jranke.asc
-#RUN apt-key adv --keyserver keys.gnupg.net --recv-key 'E19F5F87128899B192B1A2C2AD5F960A256A04AF'
 
 # Install packages needed for tools
 RUN apt-get update && apt-get install -y \
-	libgit2-dev \
 	software-properties-common \
 	libcurl4-gnutls-dev \
 	libxml2-dev \
@@ -27,13 +18,13 @@ RUN apt-get update && apt-get install -y \
 	automake \
 	zlib1g-dev \
 	libbz2-dev \
+	liblzma-dev \
 	pkgconf \
 	libboost-all-dev \
 	pigz \
 	dos2unix \
 	python3-pip python3-dev python3-numpy python3-biopython \
-	libc6 \
-	r-base-dev r-base-core r-recommended r-base-html r-base
+	libc6
 
 
 ## solving locales issue for biopython
@@ -50,17 +41,8 @@ RUN mkdir /app/lib
 
 # ----- R dependancies -----
 
-###RUN apt-get -y build-dep libcurl4-gnutls-dev
-###RUN apt-get -y install libcurl4-gnutls-dev
-RUN R -e 'install.packages("devtools", repos="https://stat.ethz.ch/CRAN/")'
-RUN R -e 'install.packages("dplyr", repos="https://stat.ethz.ch/CRAN/")'
-RUN R -e 'install.packages("seqinr", repos="https://stat.ethz.ch/CRAN/")'
-RUN R -e 'library(devtools);install_github("tobiasgf/lulu")'
-RUN R -e 'install.packages("BiocManager",dependencies=TRUE,repos="https://stat.ethz.ch/CRAN/")'
-#RUN R -e 'BiocManager::install("DECIPHER")'
-#RUN R -e 'BiocManager::install("dada2")'
-RUN R -e 'library(devtools);devtools::install_github("benjjneb/dada2", ref="v1.16")'
-RUN R -e 'install.packages("https://www.bioconductor.org/packages/3.11/bioc/src/contrib/Archive/DECIPHER/DECIPHER_2.16.0.tar.gz", repos = NULL, type = "source")'#
+COPY install_r_packages.R /app
+RUN Rscript install_r_packages.R
 
 
 # ----- Libraries deployments -----

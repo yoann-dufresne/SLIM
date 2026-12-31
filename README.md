@@ -236,6 +236,10 @@ Please refer to the wiki pages to learn [how to create a module](https://github.
 
 # Version history
 
+### Unreleased
+
+Dockerfile: the image builds again. The R tools are installed from frozen sources (see `install_r_packages.R`): R 4.0.5, Bioconductor 3.11, DADA2 1.16.0, DECIPHER 2.16.0 and LULU 0.1.0
+
 ### v0.6.2
 
 Dockerfile: updated systeminformation and docker recipe
