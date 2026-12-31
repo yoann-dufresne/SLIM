@@ -35,7 +35,10 @@ sub_process.expose_modules(app);
 sub_process.expose_logs(app);
 
 
-app.listen(PORT);
+// Recent node versions abort requests after 5 minutes: uploads can be longer
+const server = app.listen(PORT);
+server.requestTimeout = 0;
+
 console.log('Running on http://localhost:' + PORT);
 
 

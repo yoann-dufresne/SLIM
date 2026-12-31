@@ -13,9 +13,9 @@ if [ ! -d "jquery-autocomplete" ]; then
 	# git clone https://github.com/devbridge/jQuery-Autocomplete.git jquery-autocomplete
 	cd jquery-autocomplete
 	# git pull
-	curl -OL https://github.com/devbridge/jQuery-Autocomplete/archive/v1.4.7.tar.gz
-	tar -xzvf v1.4.7.tar.gz
-	mv jQuery-Autocomplete-1.4.7/* .
+	curl -OL https://github.com/devbridge/jQuery-Autocomplete/archive/v2.0.7.tar.gz
+	tar -xzvf v2.0.7.tar.gz
+	mv jQuery-Autocomplete-2.0.7/* .
 	cd ..
 else
 	echo "jQuery already there..."
@@ -27,9 +27,9 @@ if [ ! -d "papa" ]; then
 	#git clone https://github.com/mholt/PapaParse.git papa
 	cd papa
 	#git pull
-	curl -OL https://github.com/mholt/PapaParse/archive/4.4.0.tar.gz
-	tar -xzvf 4.4.0.tar.gz
-	mv PapaParse-4.4.0/* .
+	curl -OL https://github.com/mholt/PapaParse/archive/5.7.2.tar.gz
+	tar -xzvf 5.7.2.tar.gz
+	mv PapaParse-5.7.2/* .
 	cd ..
 else
 	echo "PAPAparser already there..."
