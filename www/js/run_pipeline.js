@@ -66,12 +66,30 @@ run.onclick = function () {
 	// Request sender
 	var request = new XMLHttpRequest();
 	request.open("POST", "/run");
+	request.onload = () => {
+		if (request.status == 200)
+			return;
+		// The server refused the configuration: show why
+		clearInterval(status_interval);
+		run.disabled = false;
+		show_warning(request.responseText);
+	};
 	request.send(formData);
 	run.disabled = true;
 	
 	status_interval = setInterval(()=>{update_run_status(exec_token);}, 5000);
 	// Timeout added to wait for the server updated status
 	setTimeout(() => {update_run_status(exec_token);}, 100);
+};
+
+
+// Display an error message (as text) under the pipeline
+var show_warning = (message) => {
+	let area = document.getElementsByClassName("gui_warnings")[1];
+	area.innerHTML = '';
+	let paragraph = document.createElement('p');
+	paragraph.textContent = message;
+	area.appendChild(paragraph);
 };
 
 
@@ -126,7 +144,7 @@ var update_run_status = (token, callback=(status)=>{}) => {
 			if (server_status.jobs[divIdx]) {
 				element.classList.add(server_status.jobs[divIdx]);
 				var status = element.getElementsByClassName('status')[0];
-				status.innerHTML = server_status.jobs[divIdx];
+				status.textContent = server_status.jobs[divIdx];
 
 				if (server_status.sub_jobs && server_status.sub_ended &&
 						server_status.jobs[divIdx] == "running") {

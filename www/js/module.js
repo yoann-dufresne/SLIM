@@ -122,8 +122,9 @@ class Module {
 					// Detect list id
 					let loaded_list_id = in_id.split('_')[1];
 					if (loaded_list_id == list_id) {
-						html += '<p><input type="checkbox" name="' + this.params.inputs[in_id].replace('$', '*')
-							+ '" class="checklist" checked> ' + this.params.inputs[in_id].replace('$', '*') + '</p>';
+						let name = escape_html(this.params.inputs[in_id].replace('$', '*'));
+						html += '<p><input type="checkbox" name="' + name
+							+ '" class="checklist" checked> ' + name + '</p>';
 					}
 				}
 				in_list.innerHTML = html;
@@ -159,7 +160,7 @@ class Module {
 
 				// Create the download link
 				if (link)
-					link.href = '/data/' + exec_token + '/' + val;
+					link.href = data_url(val);
 			}
 			out_input.onchange();
 		}
@@ -276,7 +277,7 @@ class Module {
 			that.term.style.height = '200px';
 			that.term.style.display = 'inline-block';
 			$.get('/logs?token=' + exec_token + '&soft_id=' + that.dom.idx, (data) => {
-				that.term.innerHTML = data.replace(/\n/g, '<br>');
+				that.term.textContent = data;
 			});
 		};
 		this.dom.appendChild(this.term);
@@ -383,7 +384,7 @@ class ModuleManager {
 	}
 
 	createModule (name, params, status) {
-		if (!this.moduleCreators[name]) {
+		if (!Object.prototype.hasOwnProperty.call(this.moduleCreators, name)) {
 			console.log('Missing module ' + name);
 			return;
 		}
@@ -401,11 +402,12 @@ class ModuleManager {
 		gui_file_updater.file_trigger();
 
 		// Modify the execution status
-		if (status) {
+		// The status may come from a configuration file loaded by the user
+		if (['waiting', 'running', 'ready', 'ended', 'aborted', 'warnings'].includes(status)) {
 			module.dom.classList.add(status);
 
 			var p_stat = module.dom.getElementsByClassName('status')[0];
-			p_stat.innerHTML = status;
+			p_stat.textContent = status;
 		}
 	}
 };

@@ -85,13 +85,14 @@ class DemultiplexerModule extends Module {
 		// Create the divs
 		var pair_div = document.createElement('div');
 		pair_div.classList.add('lib_div');
-		pair_div.innerHTML = '<p>' + library_name + '</p>' +
+		let library = escape_html(library_name);
+		pair_div.innerHTML = '<p>' + library + '</p>' +
 			'<p class="illumina_read R1">R1 '
-				+ '<input type="text" name="' + library_name + '_R1" '
-				+ 'class="reads_file input_file fastq" value="' + pair.r1 + '">'
+				+ '<input type="text" name="' + library + '_R1" '
+				+ 'class="reads_file input_file fastq" value="' + escape_html(pair.r1 || '') + '">'
 			+ '</p><p class="illumina_read R2">R2 '
-				+ '<input type="text" name="' + library_name + '_R2" '
-				+ 'class="reads_file input_file fastq" value="' + pair.r2 + '">'
+				+ '<input type="text" name="' + library + '_R2" '
+				+ 'class="reads_file input_file fastq" value="' + escape_html(pair.r2 || '') + '">'
 			+ '</p>';
 
 		return pair_div;
@@ -115,7 +116,7 @@ class DemultiplexerModule extends Module {
 
 		try {
 			// absolute URL: the Papaparse worker can not resolve a relative one
-			Papa.parse(window.location.origin + "/data/" + exec_token + '/' + csv_filename + '.csv', {
+			Papa.parse(window.location.origin + data_url(csv_filename + '.csv'), {
 				download: true,
 				worker: true,
 				header: true,
@@ -194,8 +195,8 @@ class DemultiplexerModule extends Module {
 	}
 
 	format_output(filename) {
-		return '<p>' + filename +
-		'  <a href="' + file_manager.get_download_link(filename) +
+		return '<p>' + escape_html(filename) +
+		'  <a href="' + escape_html(file_manager.get_download_link(filename)) +
 		'" download><img src="/imgs/download.png" class="download"></a></p>';
 	}
 

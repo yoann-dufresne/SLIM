@@ -10,9 +10,14 @@ proc <- strtoi(args[5])
 
 require('DECIPHER')
 
-## to rename the Taxa object as "trainingSet"
-trainedClassif <- load(classifier)
-trainingSet <- get(trainedClassif)
+## The classifier is provided by the user: load it apart, so that it can't replace
+## the functions of this script, and only accept a DECIPHER training set
+classifierEnv <- new.env(parent = emptyenv())
+trainedClassif <- load(classifier, envir = classifierEnv)
+if (length(trainedClassif) != 1) stop("The classifier file must contain only one object")
+trainingSet <- classifierEnv[[trainedClassif]]
+if (typeof(trainingSet) != "list" || !inherits(trainingSet, "Taxa") || !inherits(trainingSet, "Train"))
+  stop("The classifier file must contain a DECIPHER training set")
 
 fastaString <- readDNAStringSet(fasta)
 fastaString <- RemoveGaps(fastaString)

@@ -112,6 +112,7 @@ input[type="text"].integer {
 	cursor: pointer;
 }
 .out_term {
+	white-space: pre-wrap;
 	margin: 0px;
 	margin: auto;
 	width: 90%;

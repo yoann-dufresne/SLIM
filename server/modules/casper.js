@@ -1,5 +1,6 @@
 const exec = require('child_process').spawn;
 const fs = require('fs');
+const path = require('path');
 
 
 exports.name = 'casper';
@@ -11,19 +12,17 @@ exports.run = function (os, config, callback) {
 	var options = config.params.params;
 	var directory = '/app/data/' + token + '/';
 	var outfile = config.params.outputs.assembly;
-	outfile = outfile.substr(0, outfile.lastIndexOf('.'));
-	outfile = directory + outfile;
+	outfile = directory + path.parse(outfile).name + '.fastq';
 
-	// Define the project name regarding the output filename
-	var project = config.params.outputs.assembly;
-	if (project.lastIndexOf('_casper') == -1)
-		project = project.substr(0, project.lastIndexOf('.'));
-	else
-		project = project.substr(0, project.lastIndexOf('_casper'));
+	// Casper runs shell commands built with the names of its files: it only gets fixed names,
+	// in a private directory of the session
+	var tmp_dir = fs.mkdtempSync(directory + '.casper-');
+	fs.symlinkSync(directory + config.params.inputs.fwd, tmp_dir + '/fwd.fastq');
+	fs.symlinkSync(directory + config.params.inputs.rev, tmp_dir + '/rev.fastq');
 
-	var command = [directory + config.params.inputs.fwd,
-		directory + config.params.inputs.rev,
-		'-o', outfile,
+	var command = [tmp_dir + '/fwd.fastq',
+		tmp_dir + '/rev.fastq',
+		'-o', tmp_dir + '/merged',
 		'-t', os.cores,
 		'-k', options.kmer,
 		'-d', options.quality,
@@ -46,9 +45,15 @@ exports.run = function (os, config, callback) {
 		fs.appendFileSync(directory + config.log, data);
 	});
 	child.on('close', function(code) {
-		if (code == 0) {
-			callback(os, null);
-		} else
-			callback(os, "casper terminate on code " + code);
+		var msg = code == 0 ? null : "casper terminate on code " + code;
+		try {
+			if (code == 0)
+				fs.renameSync(tmp_dir + '/merged.fastq', outfile);
+		} catch (err) {
+			console.log(err);
+			msg = 'casper did not write its result';
+		}
+		fs.rmSync(tmp_dir, {recursive: true, force: true});
+		callback(os, msg);
 	});
 };

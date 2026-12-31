@@ -103,8 +103,8 @@ class FileUpdater {
 			var html = '';
 			for (let file_id in filenames) {
 				let filename = filenames[file_id];
-				html += '<p><input type="checkbox" name="' + filename + '" class="checklist"'
-					+ (checked.includes(filename) ? ' checked' : '') + '> ' + filename + '</p>';
+				html += '<p><input type="checkbox" name="' + escape_html(filename) + '" class="checklist"'
+					+ (checked.includes(filename) ? ' checked' : '') + '> ' + escape_html(filename) + '</p>';
 			}
 
 			// Add reloaded inputs
@@ -112,8 +112,8 @@ class FileUpdater {
 				let check = checked[id_check];
 
 				if (!filenames.includes(check)) {
-					html += '<p><input type="checkbox" name="' + check
-						+ '" class="checklist" checked> ' + check + '</p>';
+					html += '<p><input type="checkbox" name="' + escape_html(check)
+						+ '" class="checklist" checked> ' + escape_html(check) + '</p>';
 				}
 			}
 			input_list.innerHTML = html;

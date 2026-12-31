@@ -1,4 +1,4 @@
-const Rexec = require('child_process').exec;
+const spawn = require('child_process').spawn;
 const fs = require('fs');
 const tools = require('../toolbox');
 
@@ -18,7 +18,9 @@ exports.run = function(os,config,callback){
 
   var command = ['/app/lib/R_scripts/fasta-idtaxa.R',filenameFasta,filenameClassifier,out_file,threshold,proc];
 
-  var child = Rexec('Rscript '+command.join(' '));
+  // No shell: each value is one argument
+  var child = spawn('Rscript', command.map(String));
+  child.on('error', (err) => console.log(err));
 
   child.stdout.on('data', function(data) {
 		console.log('STDOUT:' + data);

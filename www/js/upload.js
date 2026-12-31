@@ -59,6 +59,14 @@ document.querySelector("#up_submit").onclick = function (event) {
 		error: function(jqXHR, textStatus, errorThrown) {
 			// Handle errors here
 			console.log('ERRORS: ' + textStatus);
+			// Show why some files were refused
+			if (jqXHR.responseText) {
+				let area = document.getElementsByClassName("gui_warnings")[0];
+				area.innerHTML = '';
+				let paragraph = document.createElement('p');
+				paragraph.textContent = jqXHR.responseText;
+				area.appendChild(paragraph);
+			}
 			// STOP LOADING SPINNER
 		},
 		xhr: function() {
@@ -131,8 +139,8 @@ file_manager.register_observer((manager) => {
 			var filename = filenames[idx];
 
 			var li = document.createElement("li");
-			li.innerHTML = '<a href="/data/' + exec_token + '/' + filename + '" download>\
-			<img src="/imgs/download.png" class="download"/></a>  ' + filename;
+			li.innerHTML = '<a href="' + escape_html(data_url(filename)) + '" download>\
+			<img src="/imgs/download.png" class="download"/></a>  ' + escape_html(filename);
 			ul.appendChild(li);
 		}
 		up_list.appendChild(ul);

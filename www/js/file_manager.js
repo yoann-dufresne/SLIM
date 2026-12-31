@@ -1,4 +1,11 @@
 
+// File names are chosen by the user: to be used before any insertion in HTML
+var escape_html = (value) => String(value).replace(/[&<>"']/g,
+	(c) => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
+
+// Address of a file of the session
+var data_url = (filename) => '/data/' + encodeURIComponent(exec_token) + '/' + encodeURIComponent(filename);
+
 class FileManager {
 	constructor () {
 		this.server_files = {};
@@ -47,11 +54,10 @@ class FileManager {
 	}
 
 	get_download_link (filename) {
-		var link = '/data/' + exec_token + '/' + filename;
 		if (filename.includes('*'))
-			link += '.tar.gz';
+			filename += '.tar.gz';
 
-		return link;
+		return data_url(filename);
 	}
 
 	get_autocomplete_format (files) {

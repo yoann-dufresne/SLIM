@@ -8,6 +8,7 @@ const uploads = require('./files_upload.js');
 const mailer = require('./mail_manager.js');
 const accounts = require('./accounts.js');
 const config_module = require('./config.js');
+const validation = require('./validation.js');
 
 
 var waiting_jobs = [];
@@ -211,17 +212,15 @@ exports.listen_commands = function (app) {
 
 		form.on('end', function () {
 			// Verify data integrity
-			if (token == null || !accounts.tokens[token] || file == null) {
-				console.log('Wrong token', token);
+			if (!validation.isToken(token) || !accounts.tokens[token] || file == null
+					|| !validation.sessionExists(token)) {
+				console.log('Wrong token', JSON.stringify(token));
 				res.status(400).send('Wrong token');
 				return;
 			}
 
-			// Save the url
-			exports.urls[token] = req.protocol + '://' + req.get('host') + '?token=' + token;
-
 			// Move the file in the fine directory
-			let filename = '/app/data/' + token + '/' + 'config.log';
+			let filename = validation.sessionDir(token) + 'config.log';
 
 			// Remove previous config
 			if (fs.existsSync(filename))
@@ -239,9 +238,15 @@ exports.listen_commands = function (app) {
 				return;
 			}
 
+			// Save the url, used in the emails
+			let host = req.get('host');
+			if (!/^[A-Za-z0-9._\-:\[\]]{1,255}$/.test(host))
+				host = 'localhost';
+			exports.urls[token] = req.protocol + '://' + host + '?token=' + token;
+
 			// Answer the client
-			run_job(params, (code, msg) => {
-				res.status(code).send(msg ? msg : "");
+			run_job(token, params, (code, msg) => {
+				res.status(code).type('text/plain').send(msg ? msg : "");
 			});
 		});
 		form.parse(req, function (err) {
@@ -254,22 +259,37 @@ exports.listen_commands = function (app) {
 }
 
 
-var run_job = (params, callback) => {
+var run_job = (token, params, callback) => {
 	// Token verifications
-	if (params.token == undefined) {
+	if (params === null || typeof params !== 'object' || params.token === undefined) {
 		callback(403, 'No token present in the request')
 		return;
 	}
 
-	var token = params.token;
-	var mail = params.mail;
-	delete params.token;
-
-	// Verification of the existance of the token
-	if (! fs.existsSync('/app/data/' + token)){
+	// The token of the configuration must be the verified one
+	if (params.token !== token) {
 		callback(403, 'Invalid token')
 		return;
 	}
+
+	var mail = params.mail;
+	delete params.token;
+	delete params.mail;
+
+	if (!validation.isMail(mail)) {
+		callback(400, 'Invalid email address')
+		return;
+	}
+
+	// Only the expected fields and safe file names are kept
+	try {
+		params = validation.checkPipeline(params, sub_process.has_module);
+	} catch (err) {
+		console.log(token + ': configuration refused. ' + err.message);
+		callback(400, err.message)
+		return;
+	}
+
 	// Save URL and mail address
 	mailer.mails[token] = mail;
 
@@ -279,9 +299,9 @@ var run_job = (params, callback) => {
 	mailer.send_address(token);
 
 	// Save the conf and return message
-	fs.writeFileSync('/app/data/' + token + '/pipeline.conf', JSON.stringify(params));
+	fs.writeFileSync(validation.sessionDir(token) + 'pipeline.conf',
+		JSON.stringify(Object.assign({mail: mail}, params)));
 	console.log(token + ': configuration saved!');
-	delete params.mail;
 
 	// Create the execution log file
 	var logFile = '/app/data/' + token + '/exec.log';
@@ -313,7 +333,16 @@ var run_job = (params, callback) => {
 
 	// Explicit input file names
 	let files = getAllFiles(params, token);
-	exe.conf = expand_parameters(token, params, files, order)
+	try {
+		exe.conf = expand_parameters(token, params, files, order);
+		// The names built from the wildcards must be acceptable too
+		validation.checkExpandedPipeline(exe.conf);
+	} catch (err) {
+		console.log(token + ': configuration refused. ' + err.message);
+		exe = {status: 'aborted', conf: {}, order: null, msg: err.message};
+		fs.writeFileSync(logFile, JSON.stringify(exe));
+		return;
+	}
 
 	// Finalise status
 	exe.status = 'ready';
@@ -327,6 +356,9 @@ var run_job = (params, callback) => {
 
 exports.expose_status = function (app) {
 	app.get('/status', function (req, res) {
+		// The messages can contain names chosen by the user: never read them as HTML
+		res.type('text/plain');
+
 		messages = []
 		if (config_module.mailer.auth.user == "username") {
 			messages.push("No mail address configured for the server<br/>You will not receive updates by email for your job.");
@@ -339,9 +371,9 @@ exports.expose_status = function (app) {
 		}
 
 		var token = req.query.token;
-		var execFile = '/app/data/' + token + '/exec.log';
+		var execFile = validation.isToken(token) ? validation.sessionDir(token) + 'exec.log' : null;
 		// Invalid token
-		if (!fs.existsSync(execFile)) {
+		if (execFile == null || !fs.existsSync(execFile)) {
 			messages.push("Invalid token");
 			res.send(JSON.stringify({messages: messages}));
 			return ;
@@ -421,7 +453,7 @@ var remove_outputs = function (params, token) {
 				all_files = fs.readdirSync(directory);
 				for (let idx=0 ; idx<all_files.length ; all_files++) {
 					let serv_file = all_files[idx];
-					if (serv_file.startsWith(begin) && serv_file.endsWith(end)) {
+					if (validation.isSafeName(serv_file) && serv_file.startsWith(begin) && serv_file.endsWith(end)) {
 						fs.unlink(directory + serv_file, ()=>{});
 					}
 				}
@@ -441,7 +473,8 @@ var computeSoftwareOrder = function (params, token) {
 	remove_outputs(params, token);
 
 	// Compute the dependenciess
-	var dependencies = {};
+	// No prototype: the keys are file names
+	var dependencies = Object.create(null);
 	for (let key in params) {
 		let soft = params[key];
 
@@ -576,7 +609,7 @@ var demux_executions = (token, params, soft_id, no_joker_files) => {
 	var outputs = params[soft_id].params.outputs;
 
 	// Store all the files for a common joker subpart
-	var configurations = {};
+	var configurations = Object.create(null);
 
 	// Explore all the inputs
 	for (var in_id in inputs) {
@@ -649,8 +682,8 @@ var demux_executions = (token, params, soft_id, no_joker_files) => {
 
 
 var getAllFiles = (params, token) => {
-	// Get Uploaded files
-	var filenames = fs.readdirSync('/app/data/' + token);
+	// Get Uploaded files (without the logs and configurations)
+	var filenames = fs.readdirSync('/app/data/' + token).filter(validation.isSafeName);
 
 	// Get the files that will be created
 	for (var soft_id in params) {
