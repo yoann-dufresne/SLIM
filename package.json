@@ -8,14 +8,14 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.13.3",
-    "pug": "^2.0.0-rc.1",
-    "jquery": "^3.2.1",
-    "formidable": "^1.1.1",
-    "body-parser": "^1.17.1",
+    "express": "^5.3.0",
+    "pug": "^3.0.4",
+    "jquery": "^3.8.0",
+    "formidable": "^3.5.6",
+    "body-parser": "^2.4.0",
     "csv-parser": "^1.11.0",
     "line-reader": "^0.4.0",
-    "systeminformation": "^4.27.11",
-    "nodemailer": "^4.1.0"
+    "systeminformation": "^6.7.0",
+    "nodemailer": "^11.4.1"
   }
 }

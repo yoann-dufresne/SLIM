@@ -50,6 +50,9 @@ if (secured_server) {
   server = server.createServer(app);
 }
 
+// Recent node versions abort requests after 5 minutes: uploads can be longer
+server.requestTimeout = 0;
+
 server.listen(PORT);
 
 console.log('Running on http(s)://localhost:' + PORT);

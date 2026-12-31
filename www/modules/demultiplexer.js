@@ -114,14 +114,15 @@ class DemultiplexerModule extends Module {
 		let error = false;
 
 		try {
-			Papa.parse("/data/" + exec_token + '/' + csv_filename + '.csv', {
+			// absolute URL: the Papaparse worker can not resolve a relative one
+			Papa.parse(window.location.origin + "/data/" + exec_token + '/' + csv_filename + '.csv', {
 				download: true,
 				worker: true,
 				header: true,
 				step: function(row) {
 					// Parse each line
-					let lib = row.data[0].run;
-					let sample = row.data[0].sample;
+					let lib = row.data.run;
+					let sample = row.data.sample;
 
 					if (!lib || lib == "")
 						return;

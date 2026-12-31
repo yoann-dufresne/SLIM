@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y \
 	automake \
 	zlib1g-dev \
 	libbz2-dev \
-	pkg-config \
+	pkgconf \
 	libboost-all-dev \
 	pigz \
 	dos2unix \
@@ -67,7 +67,7 @@ RUN R -e 'install.packages("https://www.bioconductor.org/packages/3.11/bioc/src/
 
 # install app dependencies
 RUN apt-get install curl -y
-RUN curl -sL https://deb.nodesource.com/setup_15.x | bash -
+RUN curl -sL https://deb.nodesource.com/setup_24.x | bash -
 RUN apt install nodejs -y
 COPY package.json /app
 RUN npm install
